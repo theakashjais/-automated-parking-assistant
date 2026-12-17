@@ -1,0 +1,4 @@
+scenario,result,travel_m,rear_x_m,rear_y_m,yaw_deg
+Open bay,Parked,11.069,-0.0,-4.0,90.0
+Obstacle appears,Stopped,9.419,-0.0,-2.35,90.0
+Narrow bay,Rejected,0,4.5,4.5,0.0

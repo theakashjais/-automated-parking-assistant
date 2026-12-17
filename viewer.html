@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reverse Park · ADAS simulation</title>
+<style>
+*{box-sizing:border-box}body{background:#09141e;color:#edf6ff;font:16px system-ui;margin:0 auto;padding:4vw;max-width:1080px}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+small,label{font:12px monospace;letter-spacing:1.5px;color:#99b2c7}h1{font-size:clamp(26px,5vw,44px);margin:7px 0 16px;letter-spacing:-1.5px}
+button,select{font:inherit;background:#182c3a;color:white;padding:11px 15px;border:1px solid #395060;border-radius:8px;cursor:pointer}
+main{display:grid;grid-template-columns:2.5fr 1fr;border:1px solid #2a4356;border-radius:16px;overflow:hidden;background:#102231}
+svg{display:block;width:100%;height:auto;background:#182a37}aside{padding:22px;display:flex;flex-direction:column;gap:20px}
+strong{font:24px monospace;display:block;margin-top:5px}#state,small{color:#65e8c1}p{color:#b4cad8;font-size:14px;line-height:1.55;margin:0}
+footer{margin:18px 0}#play{background:#69edc4;color:#071923;font-weight:bold;min-width:100px}input{flex:1;accent-color:#69edc4;min-width:65px}
+@media(max-width:700px){main{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr;padding:15px;gap:14px}p{grid-column:1/-1}header{margin-bottom:14px}strong{font-size:19px}}
+</style>
+<header><div><small>ADAS LAB / 01</small><h1>Reverse parking</h1></div><select id="scene" aria-label="Scenario"></select></header>
+<main><svg viewBox="-5 -8 15 14" aria-label="Top view of vehicle and parking bay">
+<defs>
+<pattern id="grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#284151" stroke-width=".025"/></pattern>
+<g id="body">
+<rect x="-.9" y="-.9" width="4.5" height="1.8" rx=".36"/>
+<path fill="#102535" d="M-.35 -.67L.21 -.74H1.91L2.54 -.59V.59L1.91 .74H.21L-.35 .67Z"/>
+<rect x=".24" y="-.57" width="1.54" height="1.14" rx=".14"/>
+<path stroke="#fff" stroke-width=".1" d="M3.47 -.63v.36M3.47 .27v.36"/>
+<path stroke="#f66" stroke-width=".12" d="M-.81 -.62v.38M-.81 .24v.38"/>
+</g></defs>
+<rect x="-5" y="-8" width="15" height="14" fill="url(#grid)"/>
+<path d="M-5 -3H10" stroke="#577080" stroke-width=".05" stroke-dasharray=".6 .5"/>
+<g id="lot"></g>
+<polyline id="route" stroke="#65e8c1" stroke-width=".06" stroke-dasharray=".16 .13" fill="none"/>
+<g id="car"><rect x="-1.15" y="-1.15" width="5" height="2.3" rx=".05" fill="#65e8c111" stroke="#65e8c1" stroke-width=".035"/>
+<use href="#body" fill="#59d8b6"/><circle r=".095" fill="white"/></g>
+<rect id="block" fill="#ff9564" stroke="white" stroke-width=".035"/>
+<text x="-4.45" y="-7.2" fill="#a5becd" font-size=".33" font-family="monospace">GRID 1 m   /   TOP VIEW</text>
+</svg>
+<aside><div><label>STATUS</label><strong id="state"></strong></div><div><label>STEERING</label><strong id="angle"></strong></div>
+<div><label>TRAVEL</label><strong id="travel"></strong></div><div><label>BAY WIDTH</label><strong id="width"></strong></div>
+<p id="note"></p></aside></main>
+<footer><button id="play">Play</button><input id="seek" type="range" min="0" value="0" aria-label="Replay frame"><button id="reset">Reset</button></footer>
+<p>Offline simulation · The dotted line follows the planned rear axle path. The green outline includes a 25 cm buffer. Steering angles refer to the front wheels.</p>
+<script>
+const data=/*DATA*/{}, el=id=>document.getElementById(id);
+const scene=el('scene'), seek=el('seek'), play=el('play');
+let run,timer;
+for(const name of Object.keys(data))scene.add(new Option(name,name));
+function pause(){clearInterval(timer);timer=null;play.textContent='Play'}
+function draw(){
+ const f=run.frames[+seek.value];
+ el('car').setAttribute('transform',`translate(${f.x} ${-f.y}) rotate(${-f.yaw})`);
+ el('block').style.display=f.obstacle?'':'none';
+ el('state').textContent=f.state;
+ el('angle').textContent=f.steer.toFixed(1)+'°';
+ el('travel').textContent=f.distance.toFixed(2)+' m';
+ el('note').textContent=({Rejected:'The car needs 2.30 m including both side buffers. No motion allowed.',Stopped:'The next step would put the buffer into the orange obstacle. Motion halted.',Parked:'The rear axle reached the target within 5 cm and the heading error is below 0.01 radians.',Turning:'Reverse with constant steering until the car faces up the aisle.',Reversing:'Straighten the wheels and reverse into the bay.'})[f.state]||f.state;
+ if(seek.value===seek.max){pause();play.textContent='Replay'}
+}
+function load(){
+ pause();run=data[scene.value];seek.max=run.frames.length-1;seek.value=0;
+ const w=run.width;
+ el('width').textContent=w.toFixed(2)+' m';
+ el('lot').innerHTML=`<path d="M${-w/2} 0v5.3h${w}V0" fill="#65e8c112" stroke="#bcd1de" stroke-width=".055"/>`+
+ run.sides.map(([x,y])=>`<use href="#body" transform="translate(${x} ${-y+1.35}) rotate(-90)" fill="#70899d"/>`).join('');
+ const [x,y,b,h]=run.block;
+ for(const [k,v] of Object.entries({x:x-b/2,y:-y-h/2,width:b,height:h}))el('block').setAttribute(k,v);
+ el('route').setAttribute('points',run.frames.length===1?'':data['Open bay'].frames.map(f=>f.x+','+(-f.y)).join(' '));
+ play.disabled=run.frames.length===1;draw();
+}
+play.onclick=()=>{if(timer)return pause();if(seek.value===seek.max)seek.value=0;
+ play.textContent='Pause';timer=setInterval(()=>{seek.stepUp();draw()},40)};
+seek.oninput=()=>{pause();draw()};scene.onchange=el('reset').onclick=load;load();
+</script></html>
